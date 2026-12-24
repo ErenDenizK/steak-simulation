@@ -1,0 +1,4 @@
+dist
+package-lock.json
+# Prose is wrapped by its author, and the tables read better unpadded.
+*.md

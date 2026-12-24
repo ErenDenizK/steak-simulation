@@ -4,18 +4,29 @@ A realistic steak-cooking simulation for the browser. The temperature inside the
 
 ![Steak browning in butter](docs/screenshots/02-butter.jpg)
 
-> **Status:** early prototype. The heat model is tested. The game described in the [brief](docs/brief.md) is not built yet, and the source and interface are still being migrated from Turkish to English.
+> **Status:** early prototype. The heat model is tested. The game described in the [brief](docs/brief.md) is not built yet.
 
 ## Run it
 
-You need Node.js 22 or later.
+You need Node.js 22.18 or later.
 
 ```bash
 npm install
 npm run dev
 ```
 
-Open the address that the command prints. Run the numerical tests with `npm test`; they can take a minute or two.
+Open the address that the command prints.
+
+| Command | What it does |
+|---|---|
+| `npm test` | Runs the numerical tests, in one to two minutes |
+| `npm run typecheck` | Checks the types |
+| `npm run lint` | Runs ESLint |
+| `npm run format` | Formats the code with Prettier |
+| `npm run build` | Writes the production build to `dist/` |
+| `npm run check` | Runs every check that CI runs |
+
+For the structure of the code, see [Architecture](docs/architecture.md).
 
 ## How to play
 
@@ -59,10 +70,10 @@ These values are choices, not measurements:
 - Against the published burger calculation: no flip 282.7 s (published 283), best single flip 80.5 s (80.5), and 19 evenly spaced flips 66.3 s (published limit for many flips 63).
 - The relative residual of the energy and mass balance is below 1e-12.
 - Between the game's 26 layers and 104 layers, the center differs by 0.14 °C and the steam by 3 percent.
-- For a 3 cm steak cooked 10 minutes, the center peaks at 47.6 °C with one flip and 60.1 °C when flipped every 30 seconds. Frequent flipping reaches the single-flip center in 7 minutes, with a 9.2 mm gray band instead of 11.6 mm, crust included.
-- At 5 minutes per side, a steak that starts at 4 °C peaks at 47.1 °C, and one that starts at 20 °C peaks at 55.2 °C. At 2.5 minutes per side, a 2 cm steak peaks at 50.4 °C and a 4.5 cm steak at 20.3 °C.
-- While resting, a 3 cm steak rises from 40.3 °C to 50.4 °C in 6 minutes.
-- For 19 mm meat with the center at 30/44/57 °C, water loss is 6.2 / 8.7 / 12.3 percent. Measured: 4±2 / 8±1 / 11±2 ([Moya et al. 2021](https://agris.fao.org/search/en/records/65df757f7c7033e84bedbb09)). The first value is just outside the range.
+- For a 3 cm steak cooked 10 minutes, the center peaks at 48.2 °C with one flip and 60.5 °C when flipped every 30 seconds. Frequent flipping reaches the single-flip center in 7 minutes, with a 10.3 mm gray band instead of 11.6 mm, crust included.
+- At 5 minutes per side, a steak that starts at 4 °C peaks at 47.7 °C, and one that starts at 20 °C peaks at 55.6 °C. At 2.5 minutes per side, a 2 cm steak peaks at 50.4 °C and a 4.5 cm steak at 20.3 °C.
+- While resting, a 3 cm steak rises from 40.7 °C to 50.7 °C in 6 minutes.
+- For 19 mm meat with the center at 30/44/57 °C, water loss is 6.7 / 9.3 / 13.1 percent. Measured: 4±2 / 8±1 / 11±2 ([Moya et al. 2021](https://agris.fao.org/search/en/records/65df757f7c7033e84bedbb09)). All three values are just above the measured range.
 
 ## Known limits
 

@@ -62,7 +62,7 @@ One hand on the mouse: grab, drag, release. The same gesture means the same thin
 
 Stop after each gate and wait for Eren.
 
-0. **English codebase.** The prototype source has Turkish identifiers, comments, interface text, and test names, with many statements packed on one line. On `refactor/english-typescript`, move it to the standards in `CONTRIBUTING.md`: TypeScript, ESLint, Prettier, and CI for all three. Behavior and numbers stay the same, and every existing assertion still passes. Do not polish visual code that gate 1 will replace.
+0. **English codebase.** Done. The prototype meets the standards in `CONTRIBUTING.md`: English, TypeScript, ESLint, Prettier, and CI for all three. Behavior and numbers are unchanged. See [Architecture](architecture.md) and [decision 0002](decisions/0002-typescript-toolchain.md).
 1. **Gate 1, one frame.** Kitchen, pan, and cooking steak, captured **from the game engine**, next to real photographs. Continue only when Eren asks "is this real?".
 2. **Gate 2, feel.** Tongs, slide, flip, tilt, fat. One steak, no order. Is five minutes without a goal enjoyable? If not, fix the feel first.
 3. **One full round,** from ticket to returned plate.
