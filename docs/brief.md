@@ -89,4 +89,4 @@ Stop after each gate and wait for Eren.
 - Software-rendered browser screenshots are slow; say so when you use them. Speed, feel, and the final look are judged on Eren's own computer.
 - A Blender image shows the target. It is not the deliverable.
 - Use extra agents only for independent parts. One agent owns the look; a fresh one that did not make the frames criticizes them.
-- GitHub Pages goes live only after Eren approves it.
+- Every merge to `main` goes live on GitHub Pages, so merge only after Eren approves. See [decision 0003](decisions/0003-publish-from-main.md).
