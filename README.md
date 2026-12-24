@@ -6,6 +6,8 @@ A realistic steak-cooking simulation for the browser. The temperature inside the
 
 > **Status:** early prototype. The heat model is tested. The game described in the [brief](docs/brief.md) is not built yet.
 
+[Open the current version in your browser](https://erendenizk.github.io/steak-simulation/).
+
 ## Run it
 
 You need Node.js 22.18 or later.
