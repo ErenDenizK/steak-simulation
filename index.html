@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1d3a30">
+<title>Et, tavada</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/src/stil.css">
+</head>
+<body data-asama="hazirlik">
+<canvas id="sahne" aria-label="Üç boyutlu mutfak: tava ve et"></canvas>
+<header>
+  <div id="durum"><strong id="buyuk">Kontrfile</strong><span id="kucuk"></span></div>
+  <div class="kose">
+    <button id="hiz" class="yan" aria-label="Zaman hızı"></button>
+    <button id="ses" class="yan" aria-pressed="false" aria-label="Sesi kapat"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z" fill="currentColor"/><path class="acik" d="M15.5 9a4 4 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11"/><path class="kapali" d="M16 9.5l5 5M21 9.5l-5 5"/></svg></button>
+  </div>
+</header>
+<div id="etiketler" aria-hidden="true"></div>
+<label id="ates"><span id="atesAd"></span><input id="atesK" type="range" min="0" max="100" step="1" aria-label="Ateş"></label>
+<main id="alt">
+  <p id="ipucu" role="status" aria-live="polite"></p>
+  <div id="ayar">
+    <label class="kal"><span>Kalınlık <b id="kalY"></b></span><input id="kal" type="range" min="1.5" max="5" step="0.1" value="3"></label>
+    <div class="sec" role="radiogroup" aria-label="Başlangıç sıcaklığı"><button role="radio" data-t="4">Buzdolabından, 4°</button><button role="radio" data-t="20">Oda sıcaklığında, 20°</button></div>
+  </div>
+  <div id="tuslar">
+    <button id="yag" class="yan">Tereyağı at</button>
+    <button id="kasik" class="yan">Kaşıkla dök</button>
+    <button id="cevir" class="yan">Çevir</button>
+    <button id="kesit" class="yan" aria-pressed="false">İçine bak</button>
+    <button id="ana" class="ana"></button>
+  </div>
+</main>
+<script type="module" src="/src/main.js"></script>
+</body>
+</html>
