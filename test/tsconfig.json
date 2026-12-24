@@ -1,0 +1,9 @@
+{
+  "extends": "../tsconfig.json",
+  "compilerOptions": {
+    // No DOM library: the type check fails if the simulation core starts to use the browser.
+    "lib": ["ES2023"],
+    "types": ["node"]
+  },
+  "include": [".", "../src/simulation"]
+}
