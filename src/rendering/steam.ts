@@ -42,7 +42,7 @@ void main() {
   float k = f3(vec3(p * 3.6 + vSeed, uTime * 0.22 + vSeed));
   float a = (1.0 - smoothstep(0.15, 1.0, d + (k - 0.5) * 0.9)) * smoothstep(0.34, 0.80, k) *
     vAlpha * uAmount;
-  gl_FragColor = vec4(vec3(0.93, 0.95, 0.95), a * 0.78);
+  gl_FragColor = vec4(vec3(0.62, 0.58, 0.54), a * 0.34);
 #include <tonemapping_fragment>
 
 #include <colorspace_fragment>

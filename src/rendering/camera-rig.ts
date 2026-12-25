@@ -19,9 +19,9 @@ const SHOTS = {
     halfWidth: 1.62,
   },
   cooking: {
-    target: new THREE.Vector3(0.1, 0.48, 0.12),
-    elevationDegrees: 50,
-    distance: 7.4,
+    target: new THREE.Vector3(0.12, 0.72, -0.1),
+    elevationDegrees: 29,
+    distance: 7.3,
     halfWidth: 1.72,
   },
   inside: {
@@ -47,7 +47,7 @@ const SHOTS = {
 /** Names of the fixed camera shots. */
 export type ShotName = keyof typeof SHOTS;
 
-/** Moves the camera between fixed shots. The lights and the heat knob follow it. */
+/** Moves the camera between fixed shots. The heat knob follows the shape of the screen. */
 export class CameraRig {
   private readonly stage: Stage;
   private readonly position = new THREE.Vector3();
@@ -59,6 +59,11 @@ export class CameraRig {
     this.stage = stage;
   }
 
+  /** Distance from the camera to what it looks at. */
+  get focusDistance(): number {
+    return this.position.distanceTo(this.target);
+  }
+
   /** Skips the camera move on the next update. */
   jumpToShot(): void {
     this.jump = true;
@@ -66,7 +71,7 @@ export class CameraRig {
 
   /** Moves toward a shot, turned by `yaw` and `pitch` radians. */
   update(dt: number, name: ShotName, yaw: number, pitch: number, reducedMotion: boolean): void {
-    const { camera, sun, fillLight, knob } = this.stage;
+    const { camera, knob } = this.stage;
     const shot = SHOTS[name];
     const elevation = clamp((shot.elevationDegrees * Math.PI) / 180 + pitch, 0.12, 1.35);
     const fittingDistance =
@@ -89,13 +94,7 @@ export class CameraRig {
     camera.lookAt(this.target);
     camera.updateMatrixWorld();
 
-    // The shadow map covers a small area, so the lights travel with the view.
-    const focusX = this.target.x;
-    sun.target.position.set(focusX, 0.3, 0);
-    sun.position.set(focusX - 5.2, 7.4, -4.6);
-    fillLight.target.position.set(focusX, 0.3, 0);
-    fillLight.position.set(focusX + 2.5, 4.2, 7.5);
-    if (camera.aspect < 1) knob.group.position.set(1.0, 0, 2.02);
-    else knob.group.position.set(2.25, 0, 1.0);
+    if (camera.aspect < 1) knob.group.position.set(-1.0, 0.045, 1.72);
+    else knob.group.position.set(-1.75, 0.045, 1.45);
   }
 }

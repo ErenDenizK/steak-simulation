@@ -1,11 +1,13 @@
 import * as THREE from 'three';
+import type { KitchenTextures } from './kitchen-set.ts';
 import { patchSurface, replaceChunks, shiftWorldNormal } from './shaders/patch.ts';
 
 const DECLARATIONS = /* glsl */ `
 uniform float uTime, uSteam, uButter, uFoam, uBrowning, uSteakPresent, uSteakSide, uResidue;
-uniform sampler2D uShape;
+uniform sampler2D uShape, uFoamMap;
 uniform vec2 uSize;
-float gHeight, gFilm, gRim;
+float film, foam, ambientOpenness;
+vec2 domes, surfaceSlope;
 
 float steakDistance(vec2 p) {
   vec2 uv = vec2(p.x / uSize.x + 0.5, -p.y * uSteakSide / uSize.y + 0.5);
@@ -13,121 +15,128 @@ float steakDistance(vec2 p) {
   return texture2D(uShape, c).z - length((uv - c) * uSize);
 }
 
-vec3 bubbles(vec2 p, float s, float speed) {
-  vec2 q = p * s;
-  vec2 i = floor(q), f = fract(q);
-  vec3 o = vec3(0.0);
-  for (int y = -1; y <= 1; y++) {
-    for (int x = -1; x <= 1; x++) {
-      vec2 g = vec2(x, y);
-      vec2 id = i + g;
-      float phase = h21(id * 1.7) + uTime * speed * (0.6 + 0.8 * h21(id));
-      float age = fract(phase);
-      vec2 r = h22(id + floor(phase) * 3.1);
-      float R = 0.18 + 0.34 * r.x;
-      R *= smoothstep(0.0, 0.35, age);
-      float d = length(g + r * 0.8 + 0.1 - f) / max(R, 0.01);
-      if (d < 1.0 && age < 0.94) {
-        float z = sqrt(1.0 - d * d);
-        if (z > o.x) {
-          o = vec3(z, d, 1.0);
-        }
-      }
-    }
-  }
-  return o;
+float butterLevel(vec2 p, float outside) {
+  float radius = length(p);
+  return f2(p * 1.6 + vec2(uTime * 0.010, 3.0)) + 0.07 * n2(p * 7.0) +
+    0.22 * exp(-outside / 0.22) * uSteakPresent + 0.10 * pow(radius / 1.25, 4.0);
+}
+
+// One layer of bubbles. Each one lives for its own time, so the foam boils instead of sliding.
+// Returns the slope of the domes and how much of the pixel they cover.
+vec3 bubbles(vec2 p, float scale, float amount, float rate) {
+  vec3 bubble = texture2D(uFoamMap, p * scale).rgb;
+  float life = fract(bubble.b * 7.0 + uTime * rate * (0.5 + bubble.b));
+  float alive = step(bubble.b, amount) * step(life, 0.93) * step(0.05, bubble.b);
+  return vec3((bubble.r - 0.5) * 2.0, (0.5 - bubble.g) * 2.0, alive);
 }
 `;
 
 const COLOR = /* glsl */ `
-float radius = length(vObject.xz);
-float d = uSteakPresent > 0.5 ? steakDistance(vObject.xz) : -1.0;
+vec2 p = vObject.xz;
+float radius = length(p);
+float d = uSteakPresent > 0.5 ? steakDistance(p) : -1.0;
 float outside = max(0.0, -d);
-// Puddles: butter fills a height field above a threshold. It gathers near the steak and has
-// a rounded rim.
-float wave =
-  f2(vObject.xz * 1.7 + vec2(uTime * 0.012, 3.0)) + 0.10 * n2(vObject.xz * 6.0);
-float level = wave + 0.20 * exp(-outside / 0.30) * uSteakPresent -
-  0.10 * smoothstep(0.75, 1.2, radius);
-float threshold = 0.86 - 0.38 * uButter;
-float butter = smoothstep(threshold, threshold + 0.03, level) * step(0.01, uButter);
-float depth = clamp((level - threshold) * 3.2, 0.0, 1.0) * butter;
-gRim = butter * (1.0 - smoothstep(threshold + 0.018, threshold + 0.075, level));
-float nearSteak = exp(-outside * outside / 0.010) * uSteam;
-float foam = clamp(
-  uFoam * butter *
-    (exp(-outside / 0.16) * 1.5 * uSteakPresent +
-     smoothstep(0.56, 0.74, f2(vObject.xz * 3.6 + uTime * 0.03)) * 0.9),
-  0.0, 1.0
+// Butter fills a height field above a threshold. It gathers around the steak and at the wall.
+float level = butterLevel(p, outside);
+float threshold = 0.92 - 0.46 * uButter;
+float present = step(0.01, uButter);
+float butter = smoothstep(threshold, threshold + 0.018, level) * present;
+float depth = clamp((level - threshold) * 3.0, 0.0, 1.0) * butter;
+float rim = butter * (1.0 - smoothstep(threshold + 0.010, threshold + 0.075, level));
+
+// Steam pushes through the fat along the edge of the steak; foam also drifts in rafts.
+float raft = f2(p * 3.1 + vec2(uTime * 0.03, -uTime * 0.02) + 5.0);
+float atSteak = exp(-outside / mix(0.03, 0.17, n2(p * 6.0 + uTime * 0.05))) * uSteakPresent *
+  smoothstep(0.22, 0.55, n2(p * 11.0 - uTime * 0.07 + 6.0));
+float boil = clamp(uSteam * atSteak * (0.55 + 0.9 * n2(p * 5.0 + 2.0)), 0.0, 1.0);
+float cream = butter * uFoam * clamp(
+  0.8 * smoothstep(0.56, 0.72, raft) + 1.3 * atSteak, 0.0, 1.0
 );
-vec3 large = bubbles(vObject.xz + n2(vObject.xz * 4.0) * 0.05, 17.0, 0.9),
-     medium = bubbles(vObject.xz + 3.1, 34.0, 1.5),
-     small = bubbles(vObject.xz + 7.7, 62.0, 2.0);
-float largeMask =
-        step(0.46, nearSteak * (0.55 + 0.8 * n2(vObject.xz * 9.0)) + foam * 0.55),
-      mediumMask =
-        step(0.28, nearSteak * (0.5 + n2(vObject.xz * 13.0 + 4.0)) + foam * 0.8),
-      smallMask = step(0.20, nearSteak + foam);
-float bubbleCover =
-  max(large.z * largeMask, max(medium.z * mediumMask, small.z * smallMask));
-float bubbleHeight =
-  max(large.x * largeMask, max(medium.x * mediumMask * 0.6, small.x * smallMask * 0.35));
-gHeight = bubbleHeight + gRim * 0.35;
-gFilm = max(butter, 0.16 * smoothstep(0.3, 0.6, wave));
-vec3 butterColor = mix(
-  srgb(236.0, 158.0, 18.0), srgb(186.0, 92.0, 10.0), smoothstep(0.10, 0.8, uBrowning)
-);
-butterColor = mix(butterColor, srgb(74.0, 34.0, 10.0), smoothstep(0.8, 2.2, uBrowning));
-vec3 color = mix(srgb(96.0, 60.0, 20.0), butterColor, butter);
-float alpha =
-  mix(0.06, 0.13 + 0.24 * depth + 0.12 * gRim + 0.20 * uBrowning * butter, butter);
-float rings = large.z * largeMask * smoothstep(0.74, 0.98, large.y) +
-  medium.z * mediumMask * smoothstep(0.68, 0.98, medium.y) + small.z * smallMask * 0.22;
-vec3 foamColor = mix(srgb(206.0, 160.0, 92.0), srgb(255.0, 234.0, 178.0), butter);
-foamColor =
-  mix(foamColor, srgb(178.0, 106.0, 40.0), smoothstep(0.12, 0.75, uBrowning) * 0.85);
-color = mix(
-  color, foamColor, clamp(rings * 0.6 + foam * (0.40 + 0.25 * bubbleCover), 0.0, 0.95)
-);
-alpha = max(alpha, clamp(rings * 0.55 + foam * 0.62, 0.0, 0.92));
-float residue = uResidue *
-  smoothstep(-0.10, 0.05, uSteakPresent > 0.5 ? d : steakDistance(vObject.xz)) *
-  smoothstep(0.38, 0.72, f2(vObject.xz * 17.0));
-color = mix(color, srgb(52.0, 27.0, 14.0), residue * 0.7);
+foam = clamp(max(cream, boil * mix(0.45, 0.9, butter)), 0.0, 1.0);
+vec3 big = bubbles(p, 1.5, 0.10 + 0.60 * foam, 0.55),
+     fine = bubbles(p + 0.37, 3.6, 1.05 * foam, 0.8),
+     dust = bubbles(p + 0.71, 7.5, 1.3 * foam, 1.1);
+float bigMask = big.z * smoothstep(0.16, 0.42, foam);
+float fineMask = fine.z * smoothstep(0.08, 0.30, foam) * (1.0 - bigMask);
+float dustMask = dust.z * smoothstep(0.02, 0.2, foam) * (1.0 - bigMask) * (1.0 - fineMask);
+domes = big.xy * bigMask + fine.xy * fineMask + dust.xy * dustMask;
+float bubbleRim = smoothstep(0.55, 0.98, length(domes));
+float covered = max(bigMask, max(fineMask, dustMask));
+
+vec3 liquid = mix(srgb(92.0, 55.0, 7.0), srgb(62.0, 31.0, 7.0), smoothstep(0.05, 0.7, uBrowning));
+liquid = mix(liquid, srgb(38.0, 19.0, 9.0), smoothstep(0.7, 2.0, uBrowning));
+vec3 foamColor = mix(srgb(204.0, 176.0, 112.0), srgb(150.0, 100.0, 48.0), smoothstep(0.1, 0.8, uBrowning));
+foamColor = mix(srgb(140.0, 112.0, 76.0), foamColor, butter);
+// Milk solids: brown specks that sink to the pan and stick to the foam.
+float solids = smoothstep(0.70, 0.80, n2(p * 74.0) * 0.6 + n2(p * 31.0 + 4.0) * 0.4) * butter *
+  smoothstep(0.02, 0.5, uBrowning);
+
+vec3 color = mix(srgb(60.0, 40.0, 20.0), liquid, butter);
+float alpha = mix(0.05 * smoothstep(0.3, 0.6, level), 0.22 + 0.46 * depth, butter);
+float foamAlpha = covered * mix(0.16, 0.80, bubbleRim) * mix(0.75, 1.0, dustMask);
+foamAlpha = max(foamAlpha, 0.30 * smoothstep(0.35, 0.95, foam) * butter);
+color = mix(color, foamColor, foamAlpha);
+alpha = max(alpha, foamAlpha * smoothstep(0.02, 0.25, foam) * 0.92);
+color = mix(color, srgb(62.0, 30.0, 12.0), solids * 0.8);
+alpha = max(alpha, solids * 0.85);
+
+// What the steak leaves behind on the iron.
+float residue = uResidue * smoothstep(-0.10, 0.05, uSteakPresent > 0.5 ? d : steakDistance(p)) *
+  smoothstep(0.38, 0.72, f2(p * 17.0));
+color = mix(color, srgb(46.0, 24.0, 13.0), residue * 0.7 * (1.0 - foamAlpha));
 alpha = max(alpha, residue * 0.6);
-float occlusion = uSteakPresent * exp(-outside / 0.10) * 0.75;
-color = mix(color, vec3(0.006, 0.004, 0.003), occlusion * (1.0 - bubbleCover * 0.7));
-alpha = max(alpha, occlusion);
-alpha *= 1.0 - smoothstep(1.16, 1.235, radius + 0.03 * n2(vObject.xz * 6.0));
-gFilm = max(gFilm, bubbleCover);
-gFilm *= 1.0 - smoothstep(1.16, 1.235, radius);
+// The steak hides the window from what lies next to it.
+float hidden = uSteakPresent * (0.62 * exp(-outside / 0.06) + 0.30 * exp(-outside / 0.30));
+ambientOpenness = 1.0 - clamp(hidden + smoothstep(-0.014, 0.012, d) * uSteakPresent, 0.0, 0.97);
+float shade = clamp(hidden, 0.0, 0.92) * (1.0 - alpha);
+color = mix(color, vec3(0.004, 0.003, 0.002), shade * 0.8);
+alpha = max(alpha, shade * 0.75);
+
+// Nothing lights the fat below the steak.
+float under = smoothstep(-0.014, 0.012, d) * uSteakPresent;
+color *= 1.0 - 0.95 * under;
+float inPan = 1.0 - smoothstep(1.225, 1.262, radius + 0.02 * n2(p * 6.0));
+alpha *= inPan;
+film = max(max(butter, covered * step(0.02, foam)), 0.30 * smoothstep(0.35, 0.65, level)) * inPan;
 diffuseColor = vec4(color, alpha);
 `;
 
 const ROUGHNESS = /* glsl */ `
-roughnessFactor = mix(0.13, 0.32, foam);
+roughnessFactor = mix(0.45, 0.6, foam);
 `;
 
 const NORMAL = /* glsl */ `
-vec2 dg = vec2(dFdx(gHeight), dFdy(gHeight));
-float e = 0.01;
-vec2 dp = vObject.xz * 3.0 + uTime * 0.05;
-vec3 g = vec3(n2(dp) - n2(dp + vec2(e, 0.0)), 0.0, n2(dp) - n2(dp + vec2(0.0, e))) / e;
-${shiftWorldNormal('g * 0.05')}
-normal = normalize(normal - vec3(dg, 0.0) * 1.8);
+{
+  // The rounded edge of a puddle, and slow waves on top.
+  float e = 0.012;
+  vec2 q = p * 3.4 + uTime * 0.06;
+  vec2 waves = vec2(n2(q) - n2(q + vec2(e, 0.0)), n2(q) - n2(q + vec2(0.0, e))) / e;
+  vec2 toward = vec2(
+    level - butterLevel(p + vec2(e, 0.0), outside), level - butterLevel(p + vec2(0.0, e), outside)
+  ) / e;
+  surfaceSlope = waves * 0.10 * mix(1.0, 2.5, boil) + clamp(toward, -1.0, 1.0) * rim * 0.45;
+}
+${shiftWorldNormal('vec3(surfaceSlope.x + domes.x * 0.9, 0.0, surfaceSlope.y + domes.y * 0.9)')}
+`;
+
+/** The steak also hides the window from the film. */
+const OCCLUSION = /* glsl */ `
+#include <lights_fragment_maps>
+irradiance *= ambientOpenness;
+radiance *= ambientOpenness;
+// The colors of the room look like dirt in the fat, so mute them.
+clearcoatRadiance = mix(vec3(dot(clearcoatRadiance, vec3(0.3333))), clearcoatRadiance, 0.35) *
+  vec3(0.80, 0.64, 0.46) * mix(ambientOpenness, 1.0, 0.3);
 `;
 
 /** Blends the color of a thin film with what is below, but keeps its reflection at full strength. */
 const OPAQUE = /* glsl */ `
 gl_FragColor = vec4(
-  totalDiffuse * diffuseColor.a +
-    max(outgoingLight - totalDiffuse, 0.0) * gFilm *
-      mix(0.12, 1.0, smoothstep(0.15, 0.6, dot(normalize(vViewPosition), normal))),
-  diffuseColor.a
+  totalDiffuse * diffuseColor.a + max(outgoingLight - totalDiffuse, 0.0) * film, diffuseColor.a
 );
 `;
 
-function createUniforms() {
+function createUniforms(foamMap: THREE.Texture) {
   return {
     uTime: { value: 0 },
     /** Strength of the bubbles around the steak. */
@@ -141,6 +150,7 @@ function createUniforms() {
     /** -1 while the steak is flipped, which mirrors its outline. */
     uSteakSide: { value: 1 },
     uShape: { value: null as THREE.Texture | null },
+    uFoamMap: { value: foamMap },
     uSize: { value: new THREE.Vector2(1, 1) },
     /** Strength of the residue that the steak leaves on the pan. */
     uResidue: { value: 0 },
@@ -157,15 +167,15 @@ export interface FatFilm {
 }
 
 /** Butter, foam, bubbles, and residue on the floor of the pan. */
-export function createFatFilm(cutPlane: THREE.Plane): FatFilm {
-  const uniforms = createUniforms();
+export function createFatFilm(textures: KitchenTextures, cutPlane: THREE.Plane): FatFilm {
+  const uniforms = createUniforms(textures.foam);
   const material = patchSurface(
     new THREE.MeshPhysicalMaterial({
       transparent: true,
       depthWrite: false,
-      roughness: 0.1,
+      specularIntensity: 0.15,
       clearcoat: 1,
-      clearcoatRoughness: 0.05,
+      clearcoatRoughness: 0.06,
       premultipliedAlpha: true,
       clippingPlanes: [cutPlane],
       polygonOffset: true,
@@ -177,12 +187,14 @@ export function createFatFilm(cutPlane: THREE.Plane): FatFilm {
   material.onBeforeCompile = (shader, renderer) => {
     applyPatch(shader, renderer);
     shader.fragmentShader = replaceChunks(shader.fragmentShader, {
+      clearcoat_normal_fragment_maps: 'clearcoatNormal = normal;',
+      lights_fragment_maps: OCCLUSION,
       opaque_fragment: OPAQUE,
       premultiplied_alpha_fragment: '',
     });
   };
 
-  const mesh = new THREE.Mesh(new THREE.CircleGeometry(1.24, 96).rotateX(-Math.PI / 2), material);
+  const mesh = new THREE.Mesh(new THREE.CircleGeometry(1.27, 96).rotateX(-Math.PI / 2), material);
   mesh.position.y = 0.006;
   mesh.receiveShadow = true;
   mesh.renderOrder = 1;

@@ -6,12 +6,13 @@ import { Overlay } from './interface/overlay.ts';
 import { PointerInput } from './interface/pointer-input.ts';
 import { createStatusText } from './interface/status-text.ts';
 import { CameraRig } from './rendering/camera-rig.ts';
+import { loadKitchenAssets } from './rendering/kitchen-set.ts';
 
 /** Longest step per frame in seconds. A slower frame rate slows the game down. */
 const MAX_FRAME_SECONDS = 0.05;
 const STATUS_INTERVAL_SECONDS = 0.12;
 
-const game = new Game(requireElement('scene', HTMLCanvasElement));
+const game = new Game(requireElement('scene', HTMLCanvasElement), await loadKitchenAssets());
 const { state, kitchen, stage } = game;
 const { renderer, scene, camera } = stage;
 const clock = new GameClock(game);
@@ -69,7 +70,7 @@ function warmUp(): void {
   updateCamera(0);
   camera.position.set(-2, 10, 11);
   camera.lookAt(-2, 0, 0);
-  renderer.render(scene, camera);
+  stage.lens.render(scene, camera, cameraRig.focusDistance);
   parts.forEach((part, i) => {
     part.visible = visibility[i];
   });
@@ -81,7 +82,7 @@ function drawFrame(nowMs: number): void {
   requestAnimationFrame(drawFrame);
   advance(Math.min(MAX_FRAME_SECONDS, (nowMs - previousFrameMs) / 1000));
   previousFrameMs = nowMs;
-  renderer.render(scene, camera);
+  stage.lens.render(scene, camera, cameraRig.focusDistance);
 }
 
 connectControls(game);
@@ -96,6 +97,9 @@ requestAnimationFrame(drawFrame);
 if (import.meta.env.DEV) {
   // Lets the browser console and scripted checks drive the game without waiting for frames.
   const { audio } = game;
-  const steakSimulation = { game, state, kitchen, stage, audio, renderer, scene, camera, advance };
+  const draw = (): void => {
+    stage.lens.render(scene, camera, cameraRig.focusDistance);
+  };
+  const steakSimulation = { game, state, kitchen, stage, audio, camera, advance, draw };
   Object.assign(window, { steakSimulation });
 }

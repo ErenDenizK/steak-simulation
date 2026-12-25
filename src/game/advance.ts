@@ -1,3 +1,4 @@
+import * as THREE from 'three';
 import {
   BOARD_HEIGHT,
   BOARD_POSITION,
@@ -5,6 +6,7 @@ import {
   SCENE_UNITS_PER_METER,
 } from '../rendering/layout.ts';
 import { KNOB_RANGE_RADIANS } from '../rendering/heat-knob.ts';
+import { FLAME_LIGHT } from '../rendering/shaders/lighting.ts';
 import { CUT_PLANE_OFF } from '../rendering/stage.ts';
 import { BUTTER_WATER_FRACTION } from '../simulation/kitchen.ts';
 import { clamp, ease, lerp } from '../simulation/math.ts';
@@ -23,6 +25,7 @@ export class GameClock {
   private secondsSinceTextureUpdate = 0;
   /** Which texture is next: a face (0 or 1) or the volume (2). */
   private nextTexture = 0;
+  private readonly pourTarget = new THREE.Vector3();
   private readonly game: Game;
 
   constructor(game: Game) {
@@ -141,7 +144,7 @@ export class GameClock {
   }
 
   private updateSpoon(dt: number, steakIsMoving: boolean): void {
-    const { state, kitchen, spoon } = this.game;
+    const { state, kitchen, spoon, steakModel } = this.game;
     const { butter, basting } = kitchen;
     const canPour =
       state.pouring &&
@@ -150,28 +153,28 @@ export class GameClock {
       butter &&
       butter.meltedFraction > 0.3;
     state.spoonPosition += clamp((canPour ? 1 : 0) - state.spoonPosition, -dt * 4, dt * 4);
-    spoon.group.visible = state.spoonPosition > 0.01;
-    if (!spoon.group.visible) return;
-
-    const position = ease(state.spoonPosition);
     const steakTop = PAN_HEIGHT + state.thicknessMeters * SCENE_UNITS_PER_METER;
-    spoon.group.position.set(
-      basting.x * SCENE_UNITS_PER_METER + lerp(1.8, 0.27, position),
-      steakTop + lerp(1.5, 0.62, position),
-      lerp(-0.8, 0.02, position) + 0.12 * Math.sin(this.effectSeconds * 1.1),
+    const side = kitchen.steak.flipped ? 1 : -1;
+    this.pourTarget.set(
+      basting.x * SCENE_UNITS_PER_METER,
+      steakTop,
+      basting.y * side * SCENE_UNITS_PER_METER,
     );
-    spoon.stream.visible = state.spoonPosition > 0.85;
-    spoon.streamUniforms.uTime.value = this.effectSeconds;
+    const { landing } = spoon.update(dt, Boolean(canPour), this.pourTarget, PAN_HEIGHT);
+    steakModel.pour(dt, landing, this.pourTarget, kitchen.steak.flipped);
   }
 
   private updateStove(): void {
     const { state, stage } = this.game;
-    const { stove, knob, camera } = stage;
+    const { flames, knob, camera } = stage;
     knob.group.visible = camera.aspect >= 1 || state.insideOpenness < 0.4;
     knob.dial.rotation.y = -lerp(-KNOB_RANGE_RADIANS, KNOB_RANGE_RADIANS, state.heatLevel);
-    stove.flameUniforms.uTime.value = this.effectSeconds;
-    stove.flameUniforms.uStrength.value = lerp(0.25, 1, state.heatLevel);
-    stove.flames.visible = state.heatLevel > 0.02;
+    flames.uniforms.uTime.value = this.effectSeconds;
+    flames.uniforms.uStrength.value = lerp(0.25, 1, state.heatLevel);
+    flames.mesh.visible = state.heatLevel > 0.02;
+    const flicker =
+      1 + 0.05 * Math.sin(this.effectSeconds * 17) * Math.sin(this.effectSeconds * 7.1);
+    FLAME_LIGHT.value = flames.mesh.visible ? lerp(0.25, 1, state.heatLevel) * flicker : 0;
   }
 }
 
@@ -250,6 +253,7 @@ function placeSteak(game: Game): void {
   }
   steakModel.setRotation((kitchen.steak.flipped ? Math.PI : 0) - state.tilt, sway);
   steakModel.fitHitBox(state.thicknessMeters);
+  steakModel.setGround(lerp(BOARD_HEIGHT, PAN_HEIGHT, panPosition));
 }
 
 /** Opens or closes the pan and the steak through the middle. */

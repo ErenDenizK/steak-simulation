@@ -1,4 +1,5 @@
 import type * as THREE from 'three';
+import { FLAME_LIGHT } from './lighting.ts';
 import { NOISE } from './noise.ts';
 
 /** Uniforms by the name that the GLSL uses. */
@@ -27,8 +28,12 @@ export interface SurfacePatch {
   color: string;
   /** Changes `roughnessFactor`, which starts at the roughness of the material. */
   roughness?: string;
+  /** Changes `metalnessFactor`, which starts at the metalness of the material. */
+  metalness?: string;
   /** Changes `normal`. */
   normal: string;
+  /** Extra varyings, and the code that sets them in the vertex shader. */
+  vertex?: { declarations: string; main: string };
   uniforms?: Uniforms;
 }
 
@@ -42,10 +47,11 @@ export function patchSurface<T extends THREE.Material>(material: T, patch: Surfa
   const cacheKey = `surface-patch-${patchCount++}`;
   material.customProgramCacheKey = () => cacheKey;
   material.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, patch.uniforms);
+    Object.assign(shader.uniforms, patch.uniforms, { uFlameLight: FLAME_LIGHT });
     shader.vertexShader = replaceChunks(shader.vertexShader, {
-      common: '#include <common>\nvarying vec3 vWorld, vObject;',
+      common: `#include <common>\nvarying vec3 vWorld, vObject;\n${patch.vertex?.declarations ?? ''}`,
       begin_vertex: /* glsl */ `#include <begin_vertex>
+        ${patch.vertex?.main ?? ''}
         vObject = position;
         vWorld = (modelMatrix * vec4(position, 1.0)).xyz;`,
     });
@@ -53,6 +59,7 @@ export function patchSurface<T extends THREE.Material>(material: T, patch: Surfa
       common: `#include <common>\nvarying vec3 vWorld, vObject;\n${NOISE}${patch.declarations ?? ''}`,
       color_fragment: patch.color,
       roughnessmap_fragment: `float roughnessFactor = roughness;\n${patch.roughness ?? ''}`,
+      metalnessmap_fragment: `float metalnessFactor = metalness;\n${patch.metalness ?? ''}`,
       normal_fragment_maps: `{\n${patch.normal}\n}`,
     });
   };

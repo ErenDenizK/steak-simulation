@@ -66,7 +66,8 @@ export class Overlay {
     const { camera, knob } = stage;
     const narrow = camera.aspect < 1;
     const { x, y } = knob.group.position;
-    const z = knob.group.position.z + (narrow ? -0.7 : 0.66);
+    // In front of the knob, the name would leave the picture.
+    const z = knob.group.position.z - 0.74;
     const position = this.toPixels(x, y + 0.1, z, camera);
     this.heat.style.transform = `translate(${position.x}px,${position.y}px) translate(-50%,-50%)`;
 

@@ -50,9 +50,9 @@ export function createShapeTexture(lengthMeters: number, widthMeters: number): T
  * `aRelief`, so one geometry serves every thickness.
  */
 export function createSteakGeometry(): THREE.BufferGeometry {
-  const segments = 220;
-  const faceRings = 56;
-  const sideRings = 8;
+  const segments = 360;
+  const faceRings = 96;
+  const sideRings = 18;
   const positions: number[] = [];
   const normals: number[] = [];
   /** Relief of the top and bottom, distance to the edge, and height from -1 to 1. */

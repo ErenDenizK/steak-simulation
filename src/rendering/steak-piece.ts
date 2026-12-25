@@ -1,19 +1,24 @@
 import * as THREE from 'three';
+import type { KitchenTextures } from './kitchen-set.ts';
 import { SCENE_UNITS_PER_METER } from './layout.ts';
 import { NOISE } from './shaders/noise.ts';
 import { replaceChunks, type Uniforms } from './shaders/patch.ts';
 import {
+  BODY_COAT_NORMAL,
   BODY_COLOR,
   BODY_DECLARATIONS,
   BODY_DISPLACEMENT,
   BODY_LIGHTS,
   BODY_NORMAL,
+  BODY_OCCLUSION,
   BODY_ROUGHNESS,
 } from './shaders/steak-body.ts';
 import { STEAK_COLORS, STEAK_COMMON } from './shaders/steak-common.ts';
 import {
+  SECTION_COAT_NORMAL,
   SECTION_COLOR,
   SECTION_DECLARATIONS,
+  SECTION_GLOW,
   SECTION_LIGHTS,
   SECTION_NORMAL,
   SECTION_POSITION,
@@ -22,12 +27,14 @@ import {
 
 const STEAK_LIBRARY = `${NOISE}${STEAK_COMMON}${STEAK_COLORS}`;
 const DISCARD_CUT_PART = 'if (dot(uCut.xyz, vLocal) > uCut.w) discard;';
-const COPY_NORMAL = 'clearcoatNormal = normal;';
 /** A cut position beyond the steak, so that nothing is cut off. */
 const NO_CUT = 99;
 
-function createUniforms(shape: THREE.Texture) {
+function createUniforms(shape: THREE.Texture, details: KitchenTextures) {
   return {
+    uMuscle: { value: details.meatMuscle },
+    uMarbling: { value: details.meatFat },
+    uCrust: { value: details.meatCrust },
     uShape: { value: shape },
     uBottomFace: { value: null as THREE.Texture | null },
     uTopFace: { value: null as THREE.Texture | null },
@@ -44,6 +51,13 @@ function createUniforms(shape: THREE.Texture) {
     /** Strength of the temperature colors and of the temperature lines on the cut face. */
     uHeatView: { value: 0 },
     uIsolines: { value: 0 },
+    /** Height in the world of what the steak lies on. */
+    uGround: { value: 0 },
+    /** Butter from the spoon: where it lands (x, z), how far it has run, and its strength. */
+    uPour: { value: new THREE.Vector4(0, 0, 0, 0) },
+    uPourTime: { value: 0 },
+    /** Face that the butter lands on: 1 for the top one, -1 for the bottom one. */
+    uPourFace: { value: 1 },
   };
 }
 
@@ -53,9 +67,9 @@ export class SteakPiece extends THREE.Group {
   readonly cutFace: THREE.Mesh;
 
   /** The geometry and the shape texture are shared between pieces. */
-  constructor(geometry: THREE.BufferGeometry, shape: THREE.Texture) {
+  constructor(geometry: THREE.BufferGeometry, shape: THREE.Texture, details: KitchenTextures) {
     super();
-    this.uniforms = createUniforms(shape);
+    this.uniforms = createUniforms(shape, details);
 
     const body = new THREE.Mesh(geometry, createBodyMaterial(this.uniforms));
     body.customDepthMaterial = createShadowMaterial(this.uniforms);
@@ -114,7 +128,6 @@ function createBodyMaterial(uniforms: Uniforms): THREE.Material {
     roughness: 0.5,
     clearcoat: 0.4,
     clearcoatRoughness: 0.28,
-    envMapIntensity: 0.7,
   });
   material.customProgramCacheKey = () => 'steak-body';
   material.onBeforeCompile = (shader) => {
@@ -130,8 +143,9 @@ function createBodyMaterial(uniforms: Uniforms): THREE.Material {
       color_fragment: BODY_COLOR,
       roughnessmap_fragment: BODY_ROUGHNESS,
       normal_fragment_maps: BODY_NORMAL,
-      clearcoat_normal_fragment_maps: COPY_NORMAL,
+      clearcoat_normal_fragment_maps: BODY_COAT_NORMAL,
       lights_physical_fragment: BODY_LIGHTS,
+      lights_fragment_maps: BODY_OCCLUSION,
     });
   };
   return material;
@@ -172,7 +186,6 @@ function createSectionMaterial(uniforms: Uniforms): THREE.Material {
     clearcoat: 0.5,
     clearcoatRoughness: 0.3,
     side: THREE.DoubleSide,
-    envMapIntensity: 0.9,
   });
   material.customProgramCacheKey = () => 'steak-section';
   material.onBeforeCompile = (shader) => {
@@ -188,14 +201,15 @@ function createSectionMaterial(uniforms: Uniforms): THREE.Material {
       common: /* glsl */ `#include <common>
         varying vec3 vLocal;
         uniform mat3 normalMatrix;
-        uniform float uAxis, uHeatView, uIsolines;
+        uniform float uAxis, uOffset, uHeatView, uIsolines;
         ${STEAK_LIBRARY}${SECTION_DECLARATIONS}`,
       clipping_planes_fragment: '',
       color_fragment: SECTION_COLOR,
       roughnessmap_fragment: SECTION_ROUGHNESS,
       normal_fragment_maps: SECTION_NORMAL,
-      clearcoat_normal_fragment_maps: COPY_NORMAL,
+      clearcoat_normal_fragment_maps: SECTION_COAT_NORMAL,
       lights_physical_fragment: SECTION_LIGHTS,
+      lights_fragment_maps: SECTION_GLOW,
     });
   };
   return material;

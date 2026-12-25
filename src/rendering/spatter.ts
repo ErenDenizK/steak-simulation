@@ -25,7 +25,7 @@ void main() {
   vVisible = step(random(cycle * 2.1 + aSeed.w * 9.0), uAmount);
   vec4 v = modelViewMatrix * vec4(p, 1.0);
   gl_Position = projectionMatrix * v;
-  gl_PointSize = uPixelRatio * (2.2 + 2.0 * aSeed.z) * 8.0 / -v.z;
+  gl_PointSize = uPixelRatio * (0.9 + 1.5 * aSeed.z) * 8.0 / -v.z;
 }
 `;
 
@@ -37,7 +37,7 @@ void main() {
   if (d > 0.5 || vVisible < 0.5) {
     discard;
   }
-  gl_FragColor = vec4(vec3(0.95, 0.80, 0.52) * (1.2 - d), 0.75);
+  gl_FragColor = vec4(vec3(0.62, 0.40, 0.14) * (1.3 - d), 0.7);
 #include <colorspace_fragment>
 }
 `;

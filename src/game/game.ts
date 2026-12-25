@@ -1,8 +1,10 @@
 import type * as THREE from 'three';
 import { SizzlePlayer } from '../audio/sizzle-player.ts';
+import type { KitchenAssets } from '../rendering/kitchen-set.ts';
 import { SCENE_UNITS_PER_METER } from '../rendering/layout.ts';
-import { createButterPiece, createKnife, createSpoon } from '../rendering/props.ts';
+import { createButterPiece, createKnife } from '../rendering/props.ts';
 import { createSpatter } from '../rendering/spatter.ts';
+import { Spoon } from '../rendering/spoon.ts';
 import { createStage, type Stage } from '../rendering/stage.ts';
 import { SteakModel } from '../rendering/steak-model.ts';
 import { createSteam } from '../rendering/steam.ts';
@@ -28,17 +30,17 @@ export class Game {
   readonly steam = createSteam();
   readonly spatter = createSpatter();
   readonly butterPiece = createButterPiece();
-  readonly spoon = createSpoon();
+  readonly spoon = new Spoon();
   readonly knife: THREE.Group = createKnife();
   /** Called after an action changes what the buttons should show. */
   onChange: () => void = () => undefined;
 
   private readonly reducedMotionQuery = matchMedia('(prefers-reduced-motion: reduce)');
 
-  constructor(canvas: HTMLCanvasElement) {
-    this.stage = createStage(canvas);
+  constructor(canvas: HTMLCanvasElement, assets: KitchenAssets) {
+    this.stage = createStage(canvas, assets);
     this.kitchen = new Kitchen(this.steakOptions());
-    this.steakModel = new SteakModel(this.kitchen.steak, this.kitchen.surfaces);
+    this.steakModel = new SteakModel(this.kitchen.steak, this.kitchen.surfaces, assets.textures);
     this.stage.scene.add(this.steakModel);
     this.stage.pan.group.add(this.spatter.points, this.butterPiece);
     this.stage.scene.add(this.steam.mesh, this.spoon.group, this.knife);
